@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Наша история</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body, html { width: 100%; height: 100%; overflow: hidden; background: radial-gradient(circle at 50% 20%, #142238 0%, #090e17 70%, #04060a 100%); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #fff; }
+  #snow-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #start-screen { position: fixed; inset: 0; background: rgba(4, 7, 13, 0.72); backdrop-filter: blur(4px); z-index: 20; display: flex; align-items: center; justify-content: center; transition: opacity 1.1s ease, visibility 1.1s ease; }
+  #start-screen.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  #start-btn { padding: 18px 38px; font-size: 20px; font-weight: 600; color: #fff; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); border: 1px solid rgba(147, 197, 253, 0.4); border-radius: 50px; cursor: pointer; box-shadow: 0 0 30px rgba(37, 99, 235, 0.65); transition: transform 0.25s ease; }
+  #start-btn:active { transform: scale(0.97); }
+  #map-container { position: relative; width: 100%; height: 100%; max-width: 540px; margin: 0 auto; z-index: 2; transition: filter 0.6s ease; }
+  #map-container.dimmed { filter: brightness(0.45); }
+  #map-svg { width: 100%; height: 100%; display: block; }
+  .node-group { cursor: pointer; transition: opacity 0.5s ease; }
+  .node-group.locked { cursor: not-allowed; opacity: 0.32; filter: grayscale(1) brightness(0.6); }
+  .node-group.unlocked .node-circle { animation: pulseNode 2.2s infinite ease-in-out; }
+  @keyframes pulseNode { 0%, 100% { filter: drop-shadow(0 0 6px rgba(96, 165, 250, 0.7)); } 50% { filter: drop-shadow(0 0 16px rgba(147, 197, 253, 1)); } }
+  .node-group.ominous.unlocked .node-circle { animation: ominousPulse 1.8s infinite ease-in-out; }
+  @keyframes ominousPulse { 0%, 100% { filter: drop-shadow(0 0 10px rgba(185, 28, 28, 0.75)) drop-shadow(0 0 22px #000); } 50% { filter: drop-shadow(0 0 22px rgba(220, 38, 38, 0.95)) drop-shadow(0 0 35px #000); } }
+  #hero-on-map { transition: transform 1.2s cubic-bezier(0.45, 0.05, 0.55, 0.95); pointer-events: none; }
+  .walk-bob { animation: walkBob 0.35s infinite alternate ease-in-out; }
+  @keyframes walkBob { from { transform: translateY(0px); } to { transform: translateY(-4px); } }
+  #modal-overlay { position: fixed; inset: 0; background: rgba(2, 4, 10, 0.68); backdrop-filter: blur(5px); z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; opacity: 0; visibility: hidden; transition: opacity 0.5s ease, visibility 0.5s ease; }
+  #modal-overlay.active { opacity: 1; visibility: visible; }
+  #modal-card { position: relative; width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto; background: linear-gradient(160deg, rgba(20, 29, 46, 0.96) 0%, rgba(11, 16, 27, 0.98) 100%); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 22px; padding: 22px 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85); text-align: center; z-index: 32; }
+  .modal-text { font-size: 15px; line-height: 1.55; color: #e2e8f0; margin: 14px 0; }
+  .photo-stage { position: relative; width: 100%; height: 290px; border-radius: 16px; overflow: hidden; background: #090d16; border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; }
+  .photo-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(0.96); transition: opacity 0.8s ease, transform 0.8s ease; }
+  .photo-stage img.visible { opacity: 1; transform: scale(1); }
+  .photo-hint { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 12px; padding: 5px 12px; border-radius: 20px; pointer-events: none; z-index: 4; white-space: nowrap; }
+  .close-btn { padding: 12px 28px; font-size: 15px; font-weight: 600; color: #fff; background: #2563eb; border: none; border-radius: 12px; cursor: pointer; margin-top: 10px; }
+  .scene-box { width: 100%; height: 280px; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.15); background: #080b12; margin-bottom: 12px; }
+  .scene-box svg { width: 100%; height: 100%; display: block; }
+  @keyframes smokeRise { 0% { transform: translate(0, 0) scale(0.6); opacity: 0; } 25% { opacity: 0.65; } 100% { transform: translate(-12px, -65px) scale(1.7); opacity: 0; } }
+  .smoke-puff { animation: smokeRise 3.2s infinite ease-out; }
+  .smoke-puff:nth-child(2) { animation-delay: 1.1s; }
+  .smoke-puff:nth-child(3) { animation-delay: 2.2s; }
+  #hearts-layer { position: fixed; inset: 0; pointer-events: none; z-index: 31; overflow: hidden; display: none; }
+  .falling-heart { position: absolute; top: -30px; color: #fb7185; opacity: 0.85; animation: heartFall linear forwards; filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.6)); }
+  @keyframes heartFall { 0% { transform: translateY(-20px) rotate(0deg); opacity: 0; } 15% { opacity: 0.9; } 85% { opacity: 0.9; } 100% { transform: translateY(105vh) rotate(25deg); opacity: 0; } }
+  #secret-overlay { position: fixed; inset: 0; background: #020306; z-index: 50; display: none; align-items: center; justify-content: center; }
+  #secret-scene-svg { width: 100%; height: 100%; max-width: 540px; display: block; }
+  #final-blackout { position: fixed; inset: 0; background: #000000; z-index: 100; display: none; align-items: center; justify-content: center; pointer-events: all; }
+  #final-message-box { border: 2px solid #ffffff; border-radius: 22px; padding: 26px 42px; color: #ffffff; font-size: 26px; font-weight: 600; text-align: center; opacity: 0; transform: scale(0.35); filter: brightness(0.1); transition: opacity 2s ease, transform 2s cubic-bezier(0.22, 1, 0.36, 1), filter 2s ease; }
+  #final-message-box.revealed { opacity: 1; transform: scale(1); filter: brightness(1); }
+</style>
+</head>
+<body>
+<canvas id="snow-canvas"></canvas>
+<div id="hearts-layer"></div>
+<div id="start-screen"><button id="start-btn">Начать путешествие</button></div>
+<div id="map-container"><svg id="map-svg" viewBox="0 0 400 760" preserveAspectRatio="xMidYMid meet"></svg></div>
+<div id="modal-overlay"><div id="modal-card"><div id="modal-content"></div><button class="close-btn" onclick="closeModal()">Закрыть</button></div></div>
+<div id="secret-overlay"><svg id="secret-scene-svg" viewBox="0 0 400 720" preserveAspectRatio="xMidYMid slice"></svg></div>
+<div id="final-blackout"><div id="final-message-box">Конец. Люблю тебя.</div></div>
+<script>
+const tracks = {
+  start: new Audio('track_start.mp3'),
+  lvl1: new Audio('track1.mp3'),
+  lvl2: new Audio('track2.mp3'),
+  lvl3: new Audio('track3.mp3'),
+  lvl5: new Audio('track5.mp3'),
+  lvl6: new Audio('track6.mp3')
+};
+Object.values(tracks).forEach(a => { a.loop = true; a.volume = 0; });
+
+let currentAudio = null, fadeInterval = null;
+function playTrackSmooth(key, targetVol = 0.25) {
+  const next = tracks[key];
+  if (!next || currentAudio === next) return;
+  if (fadeInterval) clearInterval(fadeInterval);
+  const prev = currentAudio;
+  currentAudio = next;
+  currentAudio.volume = 0;
+  currentAudio.play().catch(() => {});
+  fadeInterval = setInterval(() => {
+    let done = true;
+    if (prev && prev.volume > 0.02) { prev.volume = Math.max(0, prev.volume - 0.025); done = false; }
+    else if (prev) { prev.pause(); prev.volume = 0; }
+    if (currentAudio.volume < targetVol - 0.02) { currentAudio.volume = Math.min(targetVol, currentAudio.volume + 0.02); done = false; }
+    else { currentAudio.volume = targetVol; }
+    if (done) clearInterval(fadeInterval);
+  }, 60);
+}
+
+const canvas = document.getElementById('snow-canvas'), ctx = canvas.getContext('2d');
+let width, height, flakes = [];
+function resizeSnow() { width = canvas.width = window.innerWidth; height = canvas.height = window.innerHeight; }
+window.addEventListener('resize', resizeSnow); resizeSnow();
+for (let i = 0; i < 85; i++) flakes.push({ x: Math.random() * width, y: Math.random() * height, r: Math.random() * 2.6 + 1, d: Math.random() * 1 + 0.4, drift: Math.random() * 0.8 - 0.4 });
+function drawSnow() {
+  ctx.clearRect(0, 0, width, height); ctx.fillStyle = 'rgba(255,255,255,0.78)'; ctx.beginPath();
+  for (let f of flakes) { ctx.moveTo(f.x, f.y); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); f.y += f.d; f.x += f.drift; if (f.y > height) { f.y = -5; f.x = Math.random() * width; } }
+  ctx.fill(); requestAnimationFrame(drawSnow);
+}
+drawSnow();
+const nodeCoords = { 0: {x: 200, y: 680}, 1: {x: 125, y: 565}, 2: {x: 275, y: 455}, 3: {x: 125, y: 345}, 4: {x: 275, y: 235}, 5: {x: 160, y: 135}, 6: {x: 245, y: 58} };
+document.getElementById('map-svg').innerHTML = `
+  <defs><radialGradient id="ominous-aura" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#000"/><stop offset="55%" stop-color="#3b0707" stop-opacity="0.85"/><stop offset="100%" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+  <path d="M 200 680 Q 110 620 125 565 M 125 565 Q 270 515 275 455 M 275 455 Q 110 405 125 345 M 125 345 Q 275 295 275 235 M 275 235 Q 150 185 160 135" stroke="#334155" stroke-width="5" stroke-dasharray="8 8" fill="none"/>
+  <path d="M 160 135 Q 235 95 245 58" stroke="#1f1215" stroke-width="4" stroke-dasharray="5 9" fill="none"/>
+  <g id="node-0" class="node-group unlocked" transform="translate(200,680)"><circle class="node-circle" r="22" fill="#1e3a8a" stroke="#60a5fa" stroke-width="3"/><text y="5" text-anchor="middle" fill="#fff" font-size="14" font-weight="bold">0</text></g>
+  <g id="node-1" class="node-group unlocked" transform="translate(125,565)" onclick="openLevel(1)"><circle class="node-circle" r="24" fill="#1d4ed8" stroke="#93c5fd" stroke-width="3"/><text y="6" text-anchor="middle" fill="#fff" font-size="16" font-weight="bold">1</text></g>
+  <g id="node-2" class="node-group locked" transform="translate(275,455)" onclick="openLevel(2)"><circle class="node-circle" r="24" fill="#1d4ed8" stroke="#93c5fd" stroke-width="3"/><text y="6" text-anchor="middle" fill="#fff" font-size="16" font-weight="bold">2</text></g>
+  <g id="node-3" class="node-group locked" transform="translate(125,345)" onclick="openLevel(3)"><circle class="node-circle" r="24" fill="#1d4ed8" stroke="#93c5fd" stroke-width="3"/><text y="6" text-anchor="middle" fill="#fff" font-size="16" font-weight="bold">3</text></g>
+  <g id="node-4" class="node-group locked" transform="translate(275,235)" onclick="openLevel(4)"><circle class="node-circle" r="24" fill="#1d4ed8" stroke="#93c5fd" stroke-width="3"/><text y="6" text-anchor="middle" fill="#fff" font-size="16" font-weight="bold">4</text></g>
+  <g id="node-5" class="node-group locked" transform="translate(160,135)" onclick="openLevel(5)"><circle class="node-circle" r="26" fill="#be185d" stroke="#f9a8d4" stroke-width="3"/><text y="6" text-anchor="middle" fill="#fff" font-size="16" font-weight="bold">5</text></g>
+  <g id="node-6" class="node-group locked ominous" transform="translate(245,58)" onclick="openLevel(6)"><circle r="44" fill="url(#ominous-aura)"/><circle class="node-circle" r="23" fill="#090305" stroke="#7f1d1d" stroke-width="2.5"/><text y="5" text-anchor="middle" fill="#ef4444" font-size="14" font-weight="bold">???</text></g>
+  <g id="hero-on-map" transform="translate(200,680)"><g id="hero-body" transform="translate(0,-34)"><rect x="-8" y="27" width="6" height="5" rx="2.5" fill="#f8fafc" stroke="#334155" stroke-width="1"/><rect x="2" y="27" width="6" height="5" rx="2.5" fill="#f8fafc" stroke="#334155" stroke-width="1"/><path d="M -7 12 L -2 12 L -2 27 L -7 27 Z" fill="#94a3b8"/><path d="M 2 12 L 7 12 L 7 27 L 2 27 Z" fill="#94a3b8"/><rect x="-9" y="-4" width="18" height="17" rx="4" fill="#ffffff"/><path d="M -9 -3 L -12 10 L -9 11 L -7 0 Z" fill="#f1f5f9"/><path d="M 9 -3 L 12 10 L 9 11 L 7 0 Z" fill="#f1f5f9"/><circle cx="0" cy="-12" r="7.5" fill="#fde6d8"/><path d="M -7 -13 C -8 -20 8 -20 7 -13 C 9 -4 9 6 7 11 C 3 12 -3 12 -7 11 C -9 6 -9 -4 -7 -13 Z" fill="#1c1411"/></g></g>
+`;
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  document.getElementById('start-screen').classList.add('hidden');
+  playTrackSmooth('start', 0.24);
+});
+
+let maxUnlocked = 1, activeLevel = null, heartsTimer = null;
+function moveHeroTo(lvl) {
+  const hero = document.getElementById('hero-on-map'), body = document.getElementById('hero-body'), pos = nodeCoords[lvl];
+  body.classList.add('walk-bob');
+  hero.setAttribute('transform', `translate(${pos.x},${pos.y})`);
+  setTimeout(() => body.classList.remove('walk-bob'), 1200);
+}
+
+function unlockNext(lvl) {
+  const next = lvl + 1;
+  if (next <= 6 && next > maxUnlocked) {
+    maxUnlocked = next;
+    const el = document.getElementById(`node-${next}`);
+    if (el) { el.classList.remove('locked'); el.classList.add('unlocked'); }
+  }
+}
+
+function openLevel(lvl) {
+  if (lvl > maxUnlocked) return;
+  activeLevel = lvl;
+  moveHeroTo(lvl);
+  if (lvl === 6) { setTimeout(() => startSecretLevel(), 900); return; }
+  if (lvl === 1) playTrackSmooth('lvl1', 0.25);
+  if (lvl === 2) playTrackSmooth('lvl2', 0.25);
+  if (lvl === 3) playTrackSmooth('lvl3', 0.25);
+  if (lvl === 5) playTrackSmooth('lvl5', 0.36);
+  setTimeout(() => {
+    document.getElementById('map-container').classList.add('dimmed');
+    renderModalContent(lvl);
+    document.getElementById('modal-overlay').classList.add('active');
+  }, 750);
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('active');
+  document.getElementById('map-container').classList.remove('dimmed');
+  stopHearts();
+  if (activeLevel) unlockNext(activeLevel);
+}
+
+function setupPhotoGallery() {
+  let idx = 0;
+  const stage = document.getElementById('photo-stage'), imgs = stage.querySelectorAll('img'), hint = document.getElementById('photo-hint');
+  function showNext() {
+    if (idx < imgs.length) {
+      imgs[idx].classList.add('visible'); idx++;
+      hint.textContent = idx < imgs.length ? `Нажми, чтобы открыть фото (${idx}/${imgs.length})` : `Все фото открыты (${imgs.length}/${imgs.length})`;
+    }
+  }
+  setTimeout(showNext, 250);
+  stage.addEventListener('click', showNext);
+}
+
+function startHearts() {
+  const layer = document.getElementById('hearts-layer'); layer.style.display = 'block';
+  heartsTimer = setInterval(() => {
+    const h = document.createElement('div'); h.className = 'falling-heart'; h.textContent = '❤';
+    h.style.left = (Math.random() * 94 + 2) + 'vw'; h.style.fontSize = (Math.random() * 14 + 14) + 'px';
+    const dur = Math.random() * 3 + 4.5; h.style.animationDuration = dur + 's';
+    layer.appendChild(h); setTimeout(() => h.remove(), dur * 1000);
+  }, 380);
+}
+
+function stopHearts() {
+  const layer = document.getElementById('hearts-layer'); layer.style.display = 'none'; layer.innerHTML = '';
+  if (heartsTimer) clearInterval(heartsTimer);
+}
+function renderModalContent(lvl) {
+  const box = document.getElementById('modal-content');
+  if (lvl === 1) {
+    box.innerHTML = `<p class="modal-text">2 октября 2026. День который познакомил нас, я запомню его навсегда. Начали диалог с какой то тупой фигни и закрутилось завертелось, я сначала думал что ты чуть чуть странненькая но ты оказалось солнышком.</p><div class="photo-stage" id="photo-stage"><img src="lvl1_1.jpg"><img src="lvl1_2.jpg"><img src="lvl1_3.jpg"><div class="photo-hint" id="photo-hint">Нажми на фото</div></div><p class="modal-text">проболтали всю ночь до самого утра, и я уже потихоньку начал понимать что ты мне нравишься. Мне безумно нравилось с тобой общаться и ты постоянно скрашивала мои армейские будни вонючие тупые уродские.</p>`;
+    setupPhotoGallery();
+  }
+  if (lvl === 2) {
+    box.innerHTML = `<div class="scene-box"><svg viewBox="0 0 400 280"><defs><radialGradient id="lamp-glow" cx="76%" cy="55%" r="55%"><stop offset="0%" stop-color="#fde047" stop-opacity="0.45"/><stop offset="55%" stop-color="#ca8a04" stop-opacity="0.14"/><stop offset="100%" stop-color="#000" stop-opacity="0.92"/></radialGradient></defs><rect width="400" height="280" fill="#2b2118"/><rect x="115" y="20" width="170" height="125" rx="4" fill="#060b19" stroke="#3f2e21" stroke-width="5"/><circle cx="140" cy="40" r="1.2" fill="#fff"/><circle cx="250" cy="35" r="1.4" fill="#fff"/><circle cx="215" cy="48" r="1" fill="#fff"/><rect x="128" y="75" width="24" height="68" fill="#0f172a"/><rect x="158" y="55" width="30" height="88" fill="#1e293b"/><rect x="195" y="68" width="26" height="75" fill="#0f172a"/><rect x="228" y="50" width="32" height="93" fill="#1e293b"/><rect x="164" y="65" width="4" height="4" fill="#fef08a"/><rect x="174" y="80" width="4" height="4" fill="#fef08a"/><rect x="235" y="62" width="4" height="4" fill="#fef08a"/><rect x="245" y="90" width="4" height="4" fill="#fef08a"/><rect x="18" y="38" width="76" height="150" rx="3" fill="#3a281c" stroke="#24170f" stroke-width="3"/><circle cx="42" cy="75" r="8" fill="#e2e8f0"/><ellipse cx="70" cy="78" rx="6" ry="9" fill="#cbd5e1"/><rect x="35" y="118" width="12" height="16" rx="2" fill="#f8fafc"/><path d="M 66 134 L 74 134 L 71 118 L 69 118 Z" fill="#94a3b8"/><rect x="330" y="135" width="34" height="8" fill="#451a03"/><polygon points="347,102 340,135 354,135" fill="#d97706"/><ellipse cx="200" cy="258" rx="175" ry="22" fill="#7f1d1d" stroke="#f59e0b" stroke-width="2"/><rect x="158" y="78" width="84" height="105" rx="24" fill="#111827" stroke="#374151" stroke-width="3"/><rect x="148" y="132" width="14" height="45" rx="6" fill="#1f2937"/><rect x="238" y="132" width="14" height="45" rx="6" fill="#1f2937"/><path d="M 183 84 C 183 70 217 70 217 84 L 222 135 L 178 135 Z" fill="#140e0c"/><circle cx="200" cy="95" r="10" fill="#f1c27d"/><circle cx="196.5" cy="94" r="1.4" fill="#451a03"/><circle cx="203.5" cy="94" r="1.4" fill="#451a03"/><path d="M 197 100 Q 200 102 203 100" stroke="#dc2626" stroke-width="1.8" fill="none"/><path d="M 186 108 L 214 108 L 218 148 L 182 148 Z" fill="#1e293b"/><polygon points="196,108 204,108 200,115" fill="#fff"/><polygon points="199,115 201,115 203,136 200,140 197,136" fill="#dc2626"/><rect x="92" y="168" width="216" height="82" rx="4" fill="#5c3a21" stroke="#3e2513" stroke-width="3"/><rect x="108" y="156" width="38" height="12" rx="2" fill="#fef08a"/><rect x="112" y="146" width="34" height="10" rx="2" fill="#93c5fd"/><path d="M 184 148 L 176 168 L 184 168 Z" fill="#64748b"/><path d="M 216 148 L 224 168 L 216 168 Z" fill="#64748b"/><ellipse cx="176" cy="166" rx="7" ry="4" fill="#090d16"/><ellipse cx="224" cy="166" rx="7" ry="4" fill="#090d16"/><line x1="204" y1="100" x2="225" y2="96" stroke="#f8fafc" stroke-width="2.5"/><circle cx="226" cy="96" r="1.8" fill="#ef4444"/><circle class="smoke-puff" cx="226" cy="90" r="4" fill="#cbd5e1"/><circle class="smoke-puff" cx="228" cy="86" r="5" fill="#e2e8f0"/><circle class="smoke-puff" cx="224" cy="88" r="4.5" fill="#94a3b8"/><rect x="292" y="142" width="4" height="26" fill="#d97706"/><polygon points="278,142 310,142 302,124 286,124" fill="#f59e0b"/><rect width="400" height="280" fill="url(#lamp-glow)" pointer-events="none"/></svg></div>`;
+  }
+  if (lvl === 3) {
+    box.innerHTML = `<div class="photo-stage" id="photo-stage"><img src="lvl3_1.jpg"><img src="lvl3_2.jpg"><div class="photo-hint" id="photo-hint">Нажми на фото</div></div><p class="modal-text">Ты самая красивая девочка на свете, красивее я никогда не встречал. Ты светишься как самая яркая звездочка на ночном небе, кроме тебя я никого не вижу и не замечаю, я тебя безумно сильно люблю ты самая лучшая девочка у меня сладенькая. Буду тебя тискать и целовать всю свою жизнь.</p>`;
+    setupPhotoGallery();
+  }
+  if (lvl === 4) {
+    box.innerHTML = `<div class="scene-box"><svg id="lvl4-svg" viewBox="0 0 400 280"><rect width="400" height="175" fill="#0f172a"/><rect y="175" width="400" height="105" fill="#e2e8f0"/><polygon points="0,205 335,205 335,245 0,245" fill="#475569"/><g stroke="#334155" stroke-width="4" fill="none"><line x1="35" y1="175" x2="35" y2="115"/><path d="M 35 135 L 18 115 M 35 145 L 52 122"/><line x1="155" y1="175" x2="155" y2="110"/><path d="M 155 135 L 138 112 M 155 140 L 172 118"/></g><rect x="65" y="125" width="65" height="50" fill="#3b2f2f"/><polygon points="60,125 97,98 135,125" fill="#7f1d1d"/><rect x="82" y="140" width="14" height="14" fill="#fef08a"/><rect x="104" y="140" width="14" height="14" fill="#fef08a"/><rect x="195" y="130" width="60" height="45" fill="#334155"/><polygon points="190,130 225,105 260,130" fill="#1e293b"/><rect x="215" y="142" width="16" height="14" fill="#fde047"/><rect x="5" y="155" width="280" height="22" fill="#78350f"/><rect x="332" y="165" width="68" height="85" fill="#64748b"/><rect x="348" y="110" width="52" height="65" fill="#475569"/><polygon points="344,110 380,88 400,102 400,110" fill="#991b1b"/><rect x="362" y="128" width="14" height="14" fill="#fef08a"/><polygon points="330,138 400,138 400,145 330,145" fill="#cbd5e1"/><line x1="335" y1="145" x2="335" y2="175" stroke="#94a3b8" stroke-width="3"/><rect x="326" y="142" width="8" height="105" fill="#2563eb"/><rect x="322" y="155" width="14" height="80" fill="#1d4ed8"/><g id="runner-hero" transform="translate(110,212)"><rect x="-4" y="0" width="8" height="14" fill="#9ca3af"/><rect x="-5" y="-14" width="10" height="15" rx="3" fill="#fff"/><circle cx="0" cy="-21" r="6" fill="#f1c27d"/><path d="M -5 -24 C -5 -30 5 -30 5 -24 L 6 -6 L -6 -6 Z" fill="#181210"/><g id="happy-arms" opacity="0"><line x1="-5" y1="-12" x2="-13" y2="-24" stroke="#fff" stroke-width="3"/><line x1="5" y1="-12" x2="13" y2="-24" stroke="#fff" stroke-width="3"/><text x="0" y="-34" text-anchor="middle" fill="#fde047" font-size="11" font-weight="bold">Спасена!</text></g></g><g id="dogs-group" transform="translate(25,205)"><g transform="translate(0,0)"><ellipse cx="0" cy="10" rx="12" ry="6" fill="#451a03"/><circle cx="11" cy="5" r="5" fill="#451a03"/><polygon points="8,1 10,-4 12,1" fill="#451a03"/><circle cx="13" cy="4" r="1.2" fill="#ef4444"/></g><g transform="translate(24,14)"><ellipse cx="0" cy="10" rx="12" ry="6" fill="#1c1917"/><circle cx="11" cy="5" r="5" fill="#1c1917"/><polygon points="8,1 10,-4 12,1" fill="#1c1917"/><circle cx="13" cy="4" r="1.2" fill="#ef4444"/></g><g transform="translate(46,3)"><ellipse cx="0" cy="10" rx="12" ry="6" fill="#78350f"/><circle cx="11" cy="5" r="5" fill="#78350f"/><polygon points="8,1 10,-4 12,1" fill="#78350f"/><circle cx="13" cy="4" r="1.2" fill="#ef4444"/></g></g><g id="pigs-group" transform="translate(155,280)"><ellipse cx="0" cy="0" rx="16" ry="11" fill="#f472b6"/><circle cx="-13" cy="-2" r="7" fill="#f472b6"/><ellipse cx="26" cy="12" rx="16" ry="11" fill="#fb7185"/><circle cx="13" cy="10" r="7" fill="#fb7185"/><ellipse cx="48" cy="-4" rx="16" ry="11" fill="#f472b6"/><circle cx="35" cy="-6" r="7" fill="#f472b6"/><ellipse cx="14" cy="24" rx="16" ry="11" fill="#f9a8d4"/><circle cx="1" cy="22" r="7" fill="#f9a8d4"/><ellipse cx="42" cy="22" rx="16" ry="11" fill="#f472b6"/><circle cx="29" cy="20" r="7" fill="#f472b6"/></g><g id="fight-cloud" opacity="0" transform="translate(160,210)"><circle cx="0" cy="0" r="24" fill="rgba(255,255,255,0.85)"/><circle cx="18" cy="-6" r="18" fill="rgba(226,232,240,0.9)"/><text x="8" y="4" text-anchor="middle" fill="#dc2626" font-size="11" font-weight="bold">БАМ! ХРЮ!</text></g></svg></div>`;
+    const hero = document.getElementById('runner-hero'), dogs = document.getElementById('dogs-group'), pigs = document.getElementById('pigs-group'), cloud = document.getElementById('fight-cloud'), happy = document.getElementById('happy-arms');
+    let start = performance.now();
+    function animLvl4(now) {
+      const elapsed = (now - start) / 1000;
+      if (elapsed < 5) {
+        const p = elapsed / 5, bob = Math.sin(elapsed * 18) * 3;
+        hero.setAttribute('transform', `translate(${110 + p * 145},${212 + bob})`);
+        dogs.setAttribute('transform', `translate(${25 + p * 125},${205 - bob})`);
+        requestAnimationFrame(animLvl4);
+      } else if (elapsed < 7.2) {
+        const p2 = (elapsed - 5) / 2.2;
+        hero.setAttribute('transform', `translate(${255 + p2 * 105},202)`);
+        pigs.setAttribute('transform', `translate(155,${280 - p2 * 75})`);
+        if (p2 > 0.5) cloud.setAttribute('opacity', '1');
+        requestAnimationFrame(animLvl4);
+      } else {
+        hero.setAttribute('transform', 'translate(362,198)');
+        happy.setAttribute('opacity', '1');
+      }
+    }
+    requestAnimationFrame(animLvl4);
+  }
+  if (lvl === 5) {
+    startHearts();
+    box.innerHTML = '<p class="modal-text">мы встречаемся уже больше двух месяцев, и я совсем не хочу прекращать наши отношения. Ты радуешь меня каждый день, я очень сильно люблю тебя и хочу прожить с тобой всю свою жизнь.</p><div class="photo-stage" id="photo-stage"><img src="lvl5_1.jpg"><img src="lvl5_2.jpg"><img src="lvl5_3.jpg"><div class="photo-hint" id="photo-hint">Нажми на фото</div></div><p class="modal-text">впереди нас ждет только светлое будущее, счастливые совместные отношения, трудности, через которые мы обязательно пройдем, построим семью и будем жить счастливо. Спасибо что ты есть у меня, я бесконечно готов благодарить судьбу за то что дала мне самую лучшую девочку.</p>';
+    setupPhotoGallery();
+  }
+}
+
+function startSecretLevel() {
+  playTrackSmooth('lvl6', 0.30);
+  const overlay = document.getElementById('secret-overlay'), svg = document.getElementById('secret-scene-svg');
+  overlay.style.display = 'flex';
+  svg.innerHTML = '<rect width="400" height="720" fill="#04070d"/><circle cx="320" cy="70" r="24" fill="#f8fafc" opacity="0.85"/><circle cx="65" cy="45" r="1.3" fill="#fff"/><circle cx="145" cy="85" r="1.5" fill="#fff"/><circle cx="230" cy="40" r="1.2" fill="#fff"/><path d="M 185 720 Q 170 500 205 340 Q 230 190 195 0 L 235 0 Q 265 190 240 340 Q 205 500 225 720 Z" fill="#1e293b"/><g fill="#071318" stroke="#0f2933" stroke-width="1.5"><polygon points="55,140 20,220 90,220"/><polygon points="75,310 30,410 120,410"/><polygon points="50,510 15,610 85,610"/><polygon points="340,160 300,250 380,250"/><polygon points="330,360 285,460 375,460"/><polygon points="345,540 305,640 385,640"/></g><g id="first-eyes" opacity="0"><circle cx="95" cy="275" r="3" fill="#facc15"/><circle cx="107" cy="275" r="3" fill="#facc15"/></g><g id="many-eyes" opacity="0"><circle cx="65" cy="230" r="3" fill="#facc15"/><circle cx="77" cy="230" r="3" fill="#facc15"/><circle cx="315" cy="270" r="3" fill="#facc15"/><circle cx="327" cy="270" r="3" fill="#facc15"/><circle cx="70" cy="445" r="3" fill="#facc15"/><circle cx="82" cy="445" r="3" fill="#facc15"/><circle cx="310" cy="480" r="3" fill="#facc15"/><circle cx="322" cy="480" r="3" fill="#facc15"/><circle cx="140" cy="180" r="3" fill="#facc15"/><circle cx="152" cy="180" r="3" fill="#facc15"/><circle cx="275" cy="195" r="3" fill="#facc15"/><circle cx="287" cy="195" r="3" fill="#facc15"/></g><g id="top-hero" transform="translate(210,620)"><ellipse cx="0" cy="0" rx="14" ry="11" fill="#f8fafc"/><circle cx="0" cy="0" r="8" fill="#181210"/><path d="M -8 2 L -9 18 L 9 18 L 8 2 Z" fill="#181210"/><text id="hero-emote" x="0" y="-20" text-anchor="middle" fill="#facc15" font-size="22" font-weight="bold" opacity="0">?</text></g><g id="ambush-pigs" opacity="0"><g id="pig-1"><ellipse rx="18" ry="13" fill="#f472b6"/><circle cx="14" r="6" fill="#f9a8d4"/></g><g id="pig-2"><ellipse rx="18" ry="13" fill="#f472b6"/><circle cx="-14" r="6" fill="#f9a8d4"/></g><g id="pig-3"><ellipse rx="18" ry="13" fill="#fb7185"/><circle cx="14" r="6" fill="#fda4af"/></g><g id="pig-4"><ellipse rx="18" ry="13" fill="#fb7185"/><circle cx="-14" r="6" fill="#fda4af"/></g><g id="pig-5"><ellipse rx="18" ry="13" fill="#f472b6"/><circle cy="12" r="6" fill="#f9a8d4"/></g><g id="pig-6"><ellipse rx="18" ry="13" fill="#f472b6"/><circle cy="-12" r="6" fill="#f9a8d4"/></g></g>';
+  const hero = document.getElementById('top-hero'), emote = document.getElementById('hero-emote'), firstEyes = document.getElementById('first-eyes'), manyEyes = document.getElementById('many-eyes'), pigs = document.getElementById('ambush-pigs');
+  const t0 = performance.now();
+  function animateSecret(now) {
+    const sec = (now - t0) / 1000;
+    if (sec < 5.0) {
+      hero.setAttribute('transform', 'translate(' + (210 + Math.sin(sec * 2.5) * 8) + ',' + (620 - (sec / 5.0) * 260) + ')');
+      requestAnimationFrame(animateSecret);
+    } else if (sec < 6.8) {
+      firstEyes.setAttribute('opacity', '1'); emote.textContent = '?'; emote.setAttribute('opacity', '1');
+      requestAnimationFrame(animateSecret);
+    } else if (sec < 8.0) {
+      manyEyes.setAttribute('opacity', '1'); emote.textContent = '!!'; emote.setAttribute('fill', '#ef4444');
+      requestAnimationFrame(animateSecret);
+    } else if (sec < 9.6) {
+      const p = (sec - 8.0) / 1.6;
+      hero.setAttribute('transform', 'translate(' + (210 + Math.sin(sec * 25) * 6) + ',' + (360 - p * 40) + ')');
+      pigs.setAttribute('opacity', '1');
+      document.getElementById('pig-1').setAttribute('transform', 'translate(' + (40 + p * 155) + ',' + (220 + p * 95) + ')');
+      document.getElementById('pig-2').setAttribute('transform', 'translate(' + (360 - p * 145) + ',' + (240 + p * 75) + ')');
+      document.getElementById('pig-3').setAttribute('transform', 'translate(' + (50 + p * 145) + ',' + (420 - p * 95) + ')');
+      document.getElementById('pig-4').setAttribute('transform', 'translate(' + (350 - p * 135) + ',' + (430 - p * 105) + ')');
+      document.getElementById('pig-5').setAttribute('transform', 'translate(210,' + (120 + p * 190) + ')');
+      document.getElementById('pig-6').setAttribute('transform', 'translate(210,' + (560 - p * 230) + ')');
+      requestAnimationFrame(animateSecret);
+    } else {
+      document.getElementById('final-blackout').style.display = 'flex';
+      overlay.style.display = 'none';
+      setTimeout(function() { document.getElementById('final-message-box').classList.add('revealed'); }, 4000);
+    }
+  }
+  requestAnimationFrame(animateSecret);
+}
+</script>
+</body>
+</html>
