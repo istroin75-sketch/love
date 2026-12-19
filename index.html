@@ -68,24 +68,21 @@ const tracks = {
 };
 Object.values(tracks).forEach(a => { a.loop = true; a.volume = 0; });
 
-let currentAudio = null, fadeInterval = null;
+let currentAudio = null;
 function playTrackSmooth(key, targetVol = 0.25) {
   const next = tracks[key];
   if (!next || currentAudio === next) return;
-  if (fadeInterval) clearInterval(fadeInterval);
-  const prev = currentAudio;
+  Object.values(tracks).forEach(a => {
+    if (a !== next) {
+      a.pause();
+      a.currentTime = 0;
+    }
+  });
   currentAudio = next;
-  currentAudio.volume = 0;
+  currentAudio.volume = targetVol;
   currentAudio.play().catch(() => {});
-  fadeInterval = setInterval(() => {
-    let done = true;
-    if (prev && prev.volume > 0.02) { prev.volume = Math.max(0, prev.volume - 0.025); done = false; }
-    else if (prev) { prev.pause(); prev.volume = 0; }
-    if (currentAudio.volume < targetVol - 0.02) { currentAudio.volume = Math.min(targetVol, currentAudio.volume + 0.02); done = false; }
-    else { currentAudio.volume = targetVol; }
-    if (done) clearInterval(fadeInterval);
-  }, 60);
 }
+
 
 const canvas = document.getElementById('snow-canvas'), ctx = canvas.getContext('2d');
 let width, height, flakes = [];
